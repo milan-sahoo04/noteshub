@@ -11,9 +11,9 @@ import {
 
 import { Loader2, MessageCircle, Smile, MoreHorizontal } from "lucide-react";
 
-// ------------------------------------------------------
-// Types
-// ------------------------------------------------------
+/* ------------------------------------------------------
+   TYPES
+------------------------------------------------------ */
 export interface NoteComment {
   id: number;
   note_id: string;
@@ -32,9 +32,26 @@ interface Props {
   noteOwnerId?: string;
 }
 
-// ------------------------------------------------------
-// Main Comment Component
-// ------------------------------------------------------
+interface CommentRowProps {
+  comment: NoteComment;
+  replies: NoteComment[];
+  isMine: (c: NoteComment) => boolean;
+  isAuthor: (c: NoteComment) => boolean;
+  initials: (name: string | null, email?: string | null) => string;
+  formatTime: (iso: string) => string;
+  replyTo: NoteComment | null;
+  setReplyTo: (c: NoteComment | null) => void;
+  editingId: number | null;
+  setEditingId: (id: number | null) => void;
+  editingText: string;
+  setEditingText: (t: string) => void;
+  saveEdit: () => void;
+  deleteComment: (id: number) => void;
+}
+
+/* ------------------------------------------------------
+   MAIN COMMENT SECTION
+------------------------------------------------------ */
 export function NoteComments({ noteId, noteOwnerId }: Props) {
   const { user } = useAuth();
 
@@ -49,15 +66,15 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState("");
 
-  // ------------------------------------------------------
-  // Group threaded comments  (roots + replies)
-  // ------------------------------------------------------
+  /* ------------------------------------------------------
+     GROUP ROOT COMMENTS + REPLIES
+  ------------------------------------------------------ */
   const grouped = useMemo(() => {
     const roots: NoteComment[] = [];
     const children: Record<number, NoteComment[]> = {};
 
     comments.forEach((c) => {
-      if (!c.parent_id) roots.push(c);
+      if (c.parent_id === null) roots.push(c);
       else {
         if (!children[c.parent_id]) children[c.parent_id] = [];
         children[c.parent_id].push(c);
@@ -67,18 +84,19 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
     return { roots, children };
   }, [comments]);
 
-  // ------------------------------------------------------
-  // Load + Real-time Sync
-  // ------------------------------------------------------
+  /* ------------------------------------------------------
+     LOAD & REALTIME SYNC
+  ------------------------------------------------------ */
   useEffect(() => {
-    let alive = true;
+    let active = true;
 
     const load = async () => {
       const data = await getComments(noteId);
-      if (alive) setComments(data as NoteComment[]);
-      setLoading(false);
+      if (active) {
+        setComments(data as NoteComment[]);
+        setLoading(false);
+      }
     };
-
     load();
 
     const channel = supabase
@@ -93,18 +111,18 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
         },
         (payload) => {
           setComments((prev) => {
-            let updated = [...prev];
+            let copy = [...prev];
 
             if (payload.eventType === "INSERT") {
-              updated.push(payload.new as NoteComment);
+              copy.push(payload.new as NoteComment);
             } else if (payload.eventType === "UPDATE") {
-              const idx = updated.findIndex((c) => c.id === payload.new.id);
-              if (idx !== -1) updated[idx] = payload.new as NoteComment;
+              const i = copy.findIndex((c) => c.id === payload.new.id);
+              if (i !== -1) copy[i] = payload.new as NoteComment;
             } else if (payload.eventType === "DELETE") {
-              updated = updated.filter((c) => c.id !== payload.old.id);
+              copy = copy.filter((c) => c.id !== payload.old.id);
             }
 
-            return updated.sort(
+            return copy.sort(
               (a, b) =>
                 new Date(a.created_at).getTime() -
                 new Date(b.created_at).getTime()
@@ -115,37 +133,34 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
       .subscribe();
 
     return () => {
-      alive = false;
+      active = false;
       supabase.removeChannel(channel);
     };
   }, [noteId]);
 
-  // ------------------------------------------------------
-  // Add New Comment
-  // ------------------------------------------------------
+  /* ------------------------------------------------------
+     SEND COMMENT
+  ------------------------------------------------------ */
   const handleSend = async () => {
     if (!user || !newComment.trim()) return;
 
     setSending(true);
-    try {
-      await addComment({
-        noteId,
-        userId: user.id,
-        userName: user.user_metadata?.full_name || user.email,
-        comment: newComment.trim(),
-        parentId: replyTo ? replyTo.id : null,
-      });
+    await addComment({
+      noteId,
+      userId: user.id,
+      userName: user.user_metadata?.full_name ?? user.email ?? "User",
+      comment: newComment.trim(),
+      parentId: replyTo ? replyTo.id : null,
+    });
 
-      setNewComment("");
-      setReplyTo(null);
-    } finally {
-      setSending(false);
-    }
+    setNewComment("");
+    setReplyTo(null);
+    setSending(false);
   };
 
-  // ------------------------------------------------------
-  // Save Edited Comment
-  // ------------------------------------------------------
+  /* ------------------------------------------------------
+     SAVE EDIT
+  ------------------------------------------------------ */
   const saveEdit = async () => {
     if (!editingId || !editingText.trim()) return;
     await editComment(editingId, editingText.trim());
@@ -153,39 +168,37 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
     setEditingText("");
   };
 
-  // ------------------------------------------------------
-  // Delete Comment
-  // ------------------------------------------------------
+  /* ------------------------------------------------------
+     DELETE COMMENT
+  ------------------------------------------------------ */
   const removeComment = async (id: number) => {
     if (!confirm("Delete this comment?")) return;
     await deleteComment(id);
   };
 
-  // ------------------------------------------------------
-  // UI Helpers
-  // ------------------------------------------------------
+  /* ------------------------------------------------------
+     HELPERS
+  ------------------------------------------------------ */
   const initials = (name: string | null, email?: string | null) =>
     (name || email || "U").charAt(0).toUpperCase();
 
   const formatTime = (iso: string) => {
     const d = new Date(iso);
     const diff = (Date.now() - d.getTime()) / 1000;
-
     if (diff < 60) return "just now";
     if (diff < 3600) return `${Math.floor(diff / 60)}m`;
     if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
     return d.toLocaleDateString();
   };
 
-  const isMine = (c: NoteComment) => user && c.user_id === user.id;
+  const isMine = (c: NoteComment) => user?.id === c.user_id;
   const isAuthor = (c: NoteComment) => noteOwnerId === c.user_id;
 
-  // ------------------------------------------------------
-  // RENDER
-  // ------------------------------------------------------
+  /* ------------------------------------------------------
+     RENDER
+  ------------------------------------------------------ */
   return (
     <section className="mt-10" id="comments">
-      {/* Header */}
       <div className="flex items-center gap-2 mb-3">
         <MessageCircle className="w-5 h-5 text-gray-500" />
         <p className="text-sm font-semibold text-gray-700">
@@ -193,12 +206,10 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
         </p>
       </div>
 
-      {/* Comments List */}
       <div className="space-y-4 max-h-[360px] overflow-y-auto pr-1">
         {loading && (
           <p className="flex items-center gap-2 text-gray-500">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Loading…
+            <Loader2 className="w-4 h-4 animate-spin" /> Loading…
           </p>
         )}
 
@@ -229,7 +240,7 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
         ))}
       </div>
 
-      {/* New Comment Box */}
+      {/* New comment box */}
       {user ? (
         <div className="mt-4 border-t pt-3">
           {replyTo && (
@@ -238,7 +249,7 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
               <span className="font-semibold">{replyTo.user_name}</span>
               <button
                 onClick={() => setReplyTo(null)}
-                className="text-indigo-500 text-[11px] uppercase"
+                className="text-indigo-500 text-[11px]"
               >
                 cancel
               </button>
@@ -246,15 +257,13 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
           )}
 
           <div className="flex items-center gap-3">
-            {/* Avatar */}
             <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-500 to-pink-500 p-[2px]">
               <div className="bg-white w-full h-full rounded-full flex items-center justify-center text-xs font-bold text-indigo-600">
-                {initials(user.user_metadata?.full_name, user.email)}
+                {initials(user.user_metadata?.full_name ?? null, user.email)}
               </div>
             </div>
 
-            {/* Input Box */}
-            <div className="flex-1 flex items-center bg-gray-50 border border-gray-200 px-3 py-1.5 rounded-full focus-within:border-indigo-400">
+            <div className="flex-1 flex items-center bg-gray-50 border px-3 py-1.5 rounded-full">
               <input
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
@@ -264,11 +273,10 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
               <Smile className="w-4 h-4 text-gray-400" />
             </div>
 
-            {/* Send Button */}
             <button
               onClick={handleSend}
               disabled={!newComment.trim() || sending}
-              className="text-indigo-600 disabled:text-gray-300 font-semibold text-sm"
+              className="text-indigo-600 font-semibold text-sm disabled:text-gray-400"
             >
               {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Post"}
             </button>
@@ -281,9 +289,9 @@ export function NoteComments({ noteId, noteOwnerId }: Props) {
   );
 }
 
-// ------------------------------------------------------
-// INDIVIDUAL COMMENT ROW
-// ------------------------------------------------------
+/* ------------------------------------------------------
+   SINGLE COMMENT ROW
+------------------------------------------------------ */
 function CommentRow({
   comment,
   replies,
@@ -299,27 +307,22 @@ function CommentRow({
   setEditingText,
   saveEdit,
   deleteComment,
-}: any) {
+}: CommentRowProps) {
   const [menu, setMenu] = useState(false);
-
   const softDeleted = comment.is_deleted;
 
   return (
     <div className="flex gap-3 group">
-      {/* Avatar */}
       <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-pink-500 p-[1px] mt-1">
         <div className="bg-white rounded-full w-full h-full flex items-center justify-center text-[10px] font-bold text-indigo-600">
           {initials(comment.user_name)}
         </div>
       </div>
 
-      {/* Content */}
       <div className="flex-1">
-        {/* Name + Time */}
+        {/* User + Time */}
         <div className="flex items-center gap-2 text-sm">
-          <span className="font-semibold text-gray-900">
-            {comment.user_name}
-          </span>
+          <span className="font-semibold">{comment.user_name}</span>
 
           {isAuthor(comment) && (
             <span className="text-[10px] px-1.5 py-0.5 bg-pink-50 text-pink-600 rounded-full font-bold">
@@ -332,19 +335,17 @@ function CommentRow({
           </span>
         </div>
 
-        {/* Message or Edit Box */}
+        {/* Text or Edit */}
         {editingId === comment.id ? (
           <div className="flex gap-2 mt-1">
             <input
               value={editingText}
               onChange={(e) => setEditingText(e.target.value)}
-              className="border px-2 py-1 text-sm rounded-md flex-1"
+              className="flex-1 border px-2 py-1 rounded text-sm"
             />
-
             <button onClick={saveEdit} className="text-indigo-600 text-xs">
               Save
             </button>
-
             <button
               onClick={() => setEditingId(null)}
               className="text-gray-400 text-xs"
@@ -359,7 +360,6 @@ function CommentRow({
             }`}
           >
             {comment.comment}
-
             {comment.edited_at && !softDeleted && (
               <span className="text-gray-400 text-[11px] ml-1">• edited</span>
             )}
@@ -375,12 +375,11 @@ function CommentRow({
                   ? setReplyTo(null)
                   : setReplyTo(comment)
               }
-              className="hover:text-gray-900 font-semibold"
+              className="hover:text-gray-900 font-medium"
             >
               Reply
             </button>
 
-            {/* Edit / Delete Menu */}
             {isMine(comment) && editingId !== comment.id && (
               <div className="relative">
                 <button
@@ -398,7 +397,7 @@ function CommentRow({
                         setEditingText(comment.comment);
                         setMenu(false);
                       }}
-                      className="block w-full text-left px-2 py-1 hover:bg-gray-100"
+                      className="block px-2 py-1 w-full text-left hover:bg-gray-100"
                     >
                       Edit
                     </button>
@@ -408,7 +407,7 @@ function CommentRow({
                         deleteComment(comment.id);
                         setMenu(false);
                       }}
-                      className="block w-full text-left px-2 py-1 hover:bg-gray-100 text-red-500"
+                      className="block px-2 py-1 w-full text-left hover:bg-gray-100 text-red-500"
                     >
                       Delete
                     </button>
@@ -419,13 +418,13 @@ function CommentRow({
           </div>
         )}
 
-        {/* Replies */}
+        {/* Child Replies */}
         {replies.length > 0 && (
           <div className="ml-4 pl-4 mt-3 border-l border-gray-200 space-y-4">
-            {replies.map((reply: any) => (
+            {replies.map((r) => (
               <CommentRow
-                key={reply.id}
-                comment={reply}
+                key={r.id}
+                comment={r}
                 replies={[]}
                 isMine={isMine}
                 isAuthor={isAuthor}

@@ -17,33 +17,48 @@ import {
   Loader2,
 } from "lucide-react";
 
+/* -------------------------------------------------------
+   FEEDBACK TYPE
+---------------------------------------------------------- */
+interface FeedbackItem {
+  id: number;
+  user_id: string;
+  user_name: string;
+  message: string;
+  created_at: string;
+  is_deleted: boolean;
+}
+
 export function HeaderFeedback() {
   const { user } = useAuth();
-  const [feedback, setFeedback] = useState<any[]>([]);
+
+  const [feedback, setFeedback] = useState<FeedbackItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [newMsg, setNewMsg] = useState("");
+
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [editingText, setEditingText] = useState("");
+  const [editingText, setEditingText] = useState<string>("");
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  /* Auto-scroll to newest feedback */
+  /* Auto-scroll */
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [feedback]);
 
-  /* Load + realtime updates */
+  /* Load + realtime */
   useEffect(() => {
     let mounted = true;
 
     const load = async () => {
       const data = await getFeedback();
       if (mounted) {
-        setFeedback(data);
+        setFeedback(data as FeedbackItem[]);
         setLoading(false);
       }
     };
+
     load();
 
     const channel = supabase
@@ -60,13 +75,14 @@ export function HeaderFeedback() {
             let copy = [...prev];
 
             if (payload.eventType === "INSERT") {
-              copy.unshift(payload.new);
+              copy.unshift(payload.new as FeedbackItem);
             } else if (payload.eventType === "UPDATE") {
               const idx = copy.findIndex((c) => c.id === payload.new.id);
-              if (idx !== -1) copy[idx] = payload.new;
+              if (idx !== -1) copy[idx] = payload.new as FeedbackItem;
             } else if (payload.eventType === "DELETE") {
-              copy = copy.filter((x) => x.id !== payload.old.id);
+              copy = copy.filter((c) => c.id !== payload.old.id);
             }
+
             return copy;
           });
         }
@@ -84,9 +100,10 @@ export function HeaderFeedback() {
     if (!user || !newMsg.trim()) return;
 
     setSending(true);
+
     await addFeedback({
       userId: user.id,
-      userName: user.user_metadata?.full_name || user.email,
+      userName: user.user_metadata?.full_name ?? user.email ?? "Unknown User",
       message: newMsg.trim(),
     });
 
@@ -95,30 +112,30 @@ export function HeaderFeedback() {
   };
 
   /* Start edit */
-  const startEdit = (c: any) => {
-    setEditingId(c.id);
-    setEditingText(c.message);
+  const startEdit = (fb: FeedbackItem) => {
+    setEditingId(fb.id);
+    setEditingText(fb.message);
   };
 
-  /* Save edited text */
+  /* Save edit */
   const saveEdit = async () => {
-    if (!editingText.trim()) return;
+    if (!editingText.trim() || editingId === null) return;
 
-    await editFeedback(editingId!, editingText.trim());
+    await editFeedback(editingId, editingText.trim());
     setEditingId(null);
     setEditingText("");
   };
 
   return (
     <div className="relative border border-indigo-200 bg-white/70 backdrop-blur-xl rounded-2xl shadow-xl p-4 mt-4">
-      {/* Header bar */}
+      {/* Header */}
       <div className="flex items-center gap-2 mb-3">
         <MessageCircle className="w-5 h-5 text-indigo-600" />
         <h3 className="text-sm font-bold text-gray-700">Public Feedback</h3>
         <span className="text-xs text-gray-500">({feedback.length})</span>
       </div>
 
-      {/* Feedback list */}
+      {/* List */}
       <div className="max-h-60 overflow-y-auto space-y-4 pr-2">
         {loading && (
           <div className="flex items-center justify-center py-6 text-gray-500">
@@ -145,6 +162,7 @@ export function HeaderFeedback() {
                 {fb.user_name}
               </p>
 
+              {/* EDIT MODE */}
               {editingId === fb.id ? (
                 <div className="flex items-center gap-2 mt-1">
                   <input
@@ -152,14 +170,12 @@ export function HeaderFeedback() {
                     onChange={(e) => setEditingText(e.target.value)}
                     className="flex-1 px-2 py-1 border rounded-md text-sm"
                   />
-
                   <button
                     onClick={saveEdit}
                     className="text-indigo-600 text-xs font-semibold"
                   >
                     Save
                   </button>
-
                   <button
                     onClick={() => setEditingId(null)}
                     className="text-gray-400 text-xs"
@@ -179,13 +195,12 @@ export function HeaderFeedback() {
                 </p>
               )}
 
-              {/* Time */}
               <p className="text-[11px] text-gray-400 mt-1">
                 {new Date(fb.created_at).toLocaleTimeString()}
               </p>
             </div>
 
-            {/* More menu */}
+            {/* Action menu */}
             {user?.id === fb.user_id && !fb.is_deleted && (
               <div className="relative">
                 <button className="opacity-0 group-hover:opacity-100 transition">
@@ -199,7 +214,6 @@ export function HeaderFeedback() {
                   >
                     Edit
                   </button>
-
                   <button
                     onClick={() => deleteFeedback(fb.id)}
                     className="block px-3 py-1 hover:bg-red-50 text-red-500 w-full text-left"
@@ -225,7 +239,6 @@ export function HeaderFeedback() {
               placeholder="Write feedback..."
               className="flex-1 bg-transparent outline-none text-sm"
             />
-
             <Smile className="w-4 h-4 text-gray-400" />
           </div>
 

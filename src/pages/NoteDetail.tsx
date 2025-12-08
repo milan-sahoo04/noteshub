@@ -8,6 +8,9 @@ import { NoteComments } from "../components/NoteComments";
 
 import { Download, Star, Trash2, Loader, Tag, Pencil, Eye } from "lucide-react";
 
+/* ---------------------------------------------------------
+   MAIN NOTE DETAIL PAGE
+---------------------------------------------------------- */
 export function NoteDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -21,12 +24,12 @@ export function NoteDetail() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const isOwner = useMemo(
-    () => (user && note ? user.id === note.uploaded_by : false),
+    () => !!(user && note && user.id === note.uploaded_by),
     [user, note]
   );
 
   /* ---------------------------------------------------------
-     Load Note + Views + Ratings
+     LOAD NOTE + VIEWS + RATINGS
   ---------------------------------------------------------- */
   useEffect(() => {
     if (!id) return;
@@ -36,7 +39,6 @@ export function NoteDetail() {
         setLoading(true);
         setError("");
 
-        // load note
         const { data, error } = await supabase
           .from("notes")
           .select("*")
@@ -50,28 +52,27 @@ export function NoteDetail() {
 
         const typed = data as Note;
 
-        // increment views
+        // Increment views
         const newViews = (typed.views || 0) + 1;
         await supabase.from("notes").update({ views: newViews }).eq("id", id);
 
         setNote({ ...typed, views: newViews });
 
-        // load ratings
+        // Load ratings
         const { data: ratings } = await supabase
           .from("note_ratings")
           .select("user_id, rating")
           .eq("note_id", id);
 
-        if (ratings && ratings.length > 0) {
-          const total = ratings.reduce((sum, r) => sum + r.rating, 0);
-          setAverageRating(total / ratings.length);
+        if (ratings?.length) {
+          const avg =
+            ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length;
+          setAverageRating(avg);
 
           if (user) {
             const mine = ratings.find((r) => r.user_id === user.id);
             if (mine) setUserRating(mine.rating);
           }
-        } else {
-          setAverageRating(0);
         }
       } catch {
         setError("Failed to load note");
@@ -84,15 +85,14 @@ export function NoteDetail() {
   }, [id, user]);
 
   /* ---------------------------------------------------------
-     Rating Handler
+     RATE NOTE
   ---------------------------------------------------------- */
   const handleRate = async (rating: number) => {
     if (!user || !note) return;
 
-    const newRating = userRating === rating ? 0 : rating;
+    const next = userRating === rating ? 0 : rating;
 
-    // Remove rating when clicking the same star
-    if (newRating === 0) {
+    if (next === 0) {
       await supabase
         .from("note_ratings")
         .delete()
@@ -101,35 +101,33 @@ export function NoteDetail() {
 
       setUserRating(null);
     } else {
-      // Insert or Update rating
       await supabase.from("note_ratings").upsert(
         {
           note_id: note.id,
           user_id: user.id,
-          rating: newRating,
+          rating: next,
         },
         { onConflict: "note_id,user_id" }
       );
 
-      setUserRating(newRating);
+      setUserRating(next);
     }
 
-    // Recalculate average rating
     const { data: ratings } = await supabase
       .from("note_ratings")
       .select("rating")
       .eq("note_id", note.id);
 
     if (ratings?.length) {
-      const total = ratings.reduce((s, r) => s + r.rating, 0);
-      setAverageRating(total / ratings.length);
+      const avg = ratings.reduce((s, r) => s + r.rating, 0) / ratings.length;
+      setAverageRating(avg);
     } else {
       setAverageRating(0);
     }
   };
 
   /* ---------------------------------------------------------
-     Download Handler
+     DOWNLOAD
   ---------------------------------------------------------- */
   const handleDownload = async () => {
     if (!note) return;
@@ -141,25 +139,24 @@ export function NoteDetail() {
       .eq("id", note.id);
 
     setNote((prev) => (prev ? { ...prev, downloads: newDownloads } : prev));
+
     window.open(note.file_url, "_blank");
   };
 
   /* ---------------------------------------------------------
-     Delete Handler
+     DELETE NOTE
   ---------------------------------------------------------- */
   const handleDelete = async () => {
     if (!note || !user || note.uploaded_by !== user.id) return;
     if (!window.confirm(`Delete "${note.title}" permanently?`)) return;
 
     setIsDeleting(true);
-
     try {
       if (note.storage_path) {
         await supabase.storage.from("notes").remove([note.storage_path]);
       }
 
       await supabase.from("notes").delete().eq("id", note.id);
-
       navigate("/?deleted=true");
     } catch {
       setError("Failed to delete note");
@@ -169,7 +166,7 @@ export function NoteDetail() {
   };
 
   /* ---------------------------------------------------------
-     Layout Loading/Error UI
+     LOADING / ERROR UI
   ---------------------------------------------------------- */
   if (loading)
     return (
@@ -182,27 +179,25 @@ export function NoteDetail() {
     return (
       <div className="min-h-screen bg-gray-50">
         <Header />
-        <div className="text-center mt-10 p-4 text-red-600 font-semibold text-xl">
+        <div className="text-center mt-10 p-4 text-red-600 text-xl font-semibold">
           {error}
         </div>
       </div>
     );
 
   /* ---------------------------------------------------------
-     MAIN UI
+     PAGE UI
   ---------------------------------------------------------- */
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
       <Header />
 
-      {/* Main Layout */}
       <main className="max-w-7xl mx-auto px-4 py-10 grid grid-cols-1 lg:grid-cols-3 gap-10 animate-fadeIn">
-        {/* NOTE CONTENT LEFT */}
+        {/* LEFT PANEL ----------------------------- */}
         <div className="lg:col-span-2 bg-white/90 backdrop-blur-xl p-10 rounded-3xl shadow-2xl border border-gray-100">
-          {/* HEADER */}
           <div className="flex justify-between items-start border-b pb-6 mb-6">
             <div>
-              <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">
+              <h1 className="text-4xl font-extrabold text-gray-900">
                 {note.title}
               </h1>
               <p className="text-gray-600 mt-3 text-lg">{note.description}</p>
@@ -232,7 +227,7 @@ export function NoteDetail() {
             )}
           </div>
 
-          {/* STATS */}
+          {/* STATS -------------------------------- */}
           <div className="grid grid-cols-2 md:grid-cols-5 gap-6 bg-indigo-50/40 border border-indigo-100 p-6 rounded-2xl mb-10">
             <Stat label="Subject" value={note.subject} icon={Tag} />
             {note.course && (
@@ -248,10 +243,10 @@ export function NoteDetail() {
             <Stat label="Downloads" value={note.downloads} icon={Download} />
           </div>
 
-          {/* TAGS */}
+          {/* TAGS ---------------------------------- */}
           {note.tags?.length > 0 && (
             <div className="mb-10">
-              <p className="text-lg font-bold mb-3 text-gray-800 flex items-center">
+              <p className="flex items-center text-lg font-bold mb-3 text-gray-800">
                 <Tag className="w-5 h-5 mr-2 text-indigo-600" />
                 Related Topics
               </p>
@@ -269,17 +264,13 @@ export function NoteDetail() {
             </div>
           )}
 
-          {/* RATING + DOWNLOAD BUTTON */}
+          {/* RATING ------------------------------- */}
           <div className="flex flex-col md:flex-row justify-between items-center gap-8 border-t pt-8">
             <Rating userRating={userRating} onRate={handleRate} />
 
             <button
               onClick={handleDownload}
-              className="
-                bg-gradient-to-r from-indigo-600 to-purple-600 
-                text-white px-8 py-3 rounded-full font-bold 
-                shadow-xl hover:scale-105 transition-transform
-              "
+              className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-8 py-3 rounded-full font-bold shadow-xl hover:scale-105 transition-transform"
             >
               <Download className="inline w-5 h-5 mr-2" />
               Download File
@@ -294,30 +285,32 @@ export function NoteDetail() {
           </p>
         </div>
 
-        {/* COMMENTS RIGHT PANEL */}
+        {/* RIGHT PANEL (COMMENTS) ---------------------- */}
         <div className="lg:col-span-1 bg-white/80 backdrop-blur-xl p-6 rounded-3xl shadow-xl border border-gray-200 h-fit max-h-[80vh] overflow-y-auto">
           <NoteComments noteId={note.id} noteOwnerId={note.uploaded_by} />
         </div>
       </main>
-
-      {/* Animations */}
-      <style>{`
-        @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(20px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fadeIn {
-          animation: fadeIn .6s ease-out;
-        }
-      `}</style>
     </div>
   );
 }
 
 /* ---------------------------------------------------------
-   UI Components
+   CHILD COMPONENTS
 ---------------------------------------------------------- */
-function Stat({ label, value, icon: Icon, iconColor = "text-indigo-500" }) {
+
+interface StatProps {
+  label: string;
+  value: string | number;
+  icon: React.ComponentType<{ className?: string }>;
+  iconColor?: string;
+}
+
+function Stat({
+  label,
+  value,
+  icon: Icon,
+  iconColor = "text-indigo-500",
+}: StatProps) {
   return (
     <div className="text-center flex flex-col items-center">
       <div className="p-2 rounded-full bg-white shadow-sm mb-1">
@@ -329,7 +322,12 @@ function Stat({ label, value, icon: Icon, iconColor = "text-indigo-500" }) {
   );
 }
 
-function Rating({ userRating, onRate }) {
+interface RatingProps {
+  userRating: number | null;
+  onRate: (rating: number) => void;
+}
+
+function Rating({ userRating, onRate }: RatingProps) {
   return (
     <div>
       <p className="text-lg font-bold mb-2 text-gray-800">Your Rating</p>
