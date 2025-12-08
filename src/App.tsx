@@ -9,9 +9,13 @@ import { NoteDetail } from "./pages/NoteDetail";
 import { Profile } from "./pages/Profile";
 import { EditNote } from "./pages/EditNote";
 
+import { FloatingFeedback } from "./components/FloatingFeedback";
+
 import { Loader } from "lucide-react";
 
+// ------------------------------------
 // Protected wrapper
+// ------------------------------------
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
 
@@ -26,7 +30,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return user ? <>{children}</> : <Navigate to="/login" />;
 }
 
-// Inside Provider
+// ------------------------------------
+// Main App Routes
+// ------------------------------------
 function AppRoutes() {
   const { user, loading } = useAuth();
 
@@ -39,50 +45,58 @@ function AppRoutes() {
   }
 
   return (
-    <Routes>
-      {/* PUBLIC */}
-      <Route path="/" element={<Home />} />
-      <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
-      <Route
-        path="/register"
-        element={user ? <Navigate to="/" /> : <Register />}
-      />
+    <>
+      <Routes>
+        {/* PUBLIC ROUTES */}
+        <Route path="/" element={<Home />} />
+        <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
+        <Route
+          path="/register"
+          element={user ? <Navigate to="/" /> : <Register />}
+        />
 
-      {/* PROTECTED */}
-      <Route
-        path="/upload"
-        element={
-          <ProtectedRoute>
-            <Upload />
-          </ProtectedRoute>
-        }
-      />
+        {/* PROTECTED ROUTES */}
+        <Route
+          path="/upload"
+          element={
+            <ProtectedRoute>
+              <Upload />
+            </ProtectedRoute>
+          }
+        />
 
-      <Route path="/note/:id" element={<NoteDetail />} />
+        <Route path="/note/:id" element={<NoteDetail />} />
 
-      <Route
-        path="/edit/:id"
-        element={
-          <ProtectedRoute>
-            <EditNote />
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/edit/:id"
+          element={
+            <ProtectedRoute>
+              <EditNote />
+            </ProtectedRoute>
+          }
+        />
 
-      <Route
-        path="/profile"
-        element={
-          <ProtectedRoute>
-            <Profile />
-          </ProtectedRoute>
-        }
-      />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              <Profile />
+            </ProtectedRoute>
+          }
+        />
 
-      <Route path="*" element={<Navigate to="/" />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/" />} />
+      </Routes>
+
+      {/* ⭐ FLOATING FEEDBACK WIDGET (GLOBAL) ⭐ */}
+      <FloatingFeedback />
+    </>
   );
 }
 
+// ------------------------------------
+// App Wrapper
+// ------------------------------------
 export default function App() {
   return (
     <BrowserRouter>

@@ -3,7 +3,7 @@ import type { Note } from "../types";
 import { supabase } from "../lib/supabase";
 
 /* ------------------------------------------------------------------
-   Load PUBLIC notes + filters + refresh support
+   Load PUBLIC notes + average rating + filters + sorting
 --------------------------------------------------------------------- */
 export function useNotes(filters?: {
   subject?: string;
@@ -15,10 +15,7 @@ export function useNotes(filters?: {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Trigger refresh on Home when delete/update happens
   const [refreshFlag, setRefreshFlag] = useState(0);
-
-  // Called from Home OR NoteDetail (after delete)
   const refresh = () => setRefreshFlag((v) => v + 1);
 
   useEffect(() => {
@@ -27,8 +24,18 @@ export function useNotes(filters?: {
         setLoading(true);
         setError(null);
 
-        let query = supabase.from("notes").select("*").eq("is_public", true);
+        /* ⭐ Load notes + ratings array */
+        let query = supabase
+          .from("notes")
+          .select(
+            `
+            *,
+            ratings:note_ratings(rating)
+          `
+          )
+          .eq("is_public", true);
 
+        /* Filters */
         if (filters?.subject) query = query.eq("subject", filters.subject);
         if (filters?.course) query = query.eq("course", filters.course);
 
@@ -37,16 +44,14 @@ export function useNotes(filters?: {
           query = query.or(`title.ilike.%${s}%,description.ilike.%${s}%`);
         }
 
-        if (filters?.sort) {
+        /* Sorting (non-rating fields) */
+        if (filters?.sort && filters.sort !== "rating_desc") {
           switch (filters.sort) {
             case "views_desc":
               query = query.order("views", { ascending: false });
               break;
             case "downloads_desc":
               query = query.order("downloads", { ascending: false });
-              break;
-            case "rating_desc":
-              query = query.order("average_rating", { ascending: false });
               break;
             case "date_desc":
               query = query.order("created_at", { ascending: false });
@@ -62,7 +67,28 @@ export function useNotes(filters?: {
         const { data, error } = await query;
         if (error) throw error;
 
-        setNotes((data || []) as Note[]);
+        /* ⭐ Convert ratings[] → average_rating */
+        const processed = (data || []).map((note: any) => {
+          const arr = note.ratings || [];
+          const avg =
+            arr.length === 0
+              ? null
+              : arr.reduce((s: number, r: any) => s + r.rating, 0) / arr.length;
+
+          return {
+            ...note,
+            average_rating: avg,
+          };
+        });
+
+        /* ⭐ Sorting by rating */
+        if (filters?.sort === "rating_desc") {
+          processed.sort(
+            (a, b) => (b.average_rating || 0) - (a.average_rating || 0)
+          );
+        }
+
+        setNotes(processed as Note[]);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load notes");
       } finally {
@@ -83,7 +109,7 @@ export function useNotes(filters?: {
 }
 
 /* ------------------------------------------------------------------
-   Load notes uploaded by a specific user
+   Load notes uploaded by a specific user (with rating too)
 --------------------------------------------------------------------- */
 export function useUserNotes(userId?: string) {
   const [notes, setNotes] = useState<Note[]>([]);
@@ -96,17 +122,34 @@ export function useUserNotes(userId?: string) {
     const fetchNotes = async () => {
       try {
         setLoading(true);
-        setError(null);
 
         const { data, error } = await supabase
           .from("notes")
-          .select("*")
+          .select(
+            `
+            *,
+            ratings:note_ratings(rating)
+          `
+          )
           .eq("uploaded_by", userId)
           .order("created_at", { ascending: false });
 
         if (error) throw error;
 
-        setNotes((data || []) as Note[]);
+        const processed = (data || []).map((note: any) => {
+          const arr = note.ratings || [];
+          const avg =
+            arr.length === 0
+              ? null
+              : arr.reduce((s: number, r: any) => s + r.rating, 0) / arr.length;
+
+          return {
+            ...note,
+            average_rating: avg,
+          };
+        });
+
+        setNotes(processed as Note[]);
       } catch {
         setError("Failed to load notes");
       } finally {

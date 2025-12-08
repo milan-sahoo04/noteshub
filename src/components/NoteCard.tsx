@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Download, Eye, Star, ScrollText } from "lucide-react";
+import { Download, Eye, Star, ScrollText, MessageCircle } from "lucide-react";
 import type { Note } from "../types";
+import { supabase } from "../lib/supabase";
 
 interface NoteCardProps {
   note: Note;
@@ -8,10 +10,11 @@ interface NoteCardProps {
 
 export function NoteCard({ note }: NoteCardProps) {
   const navigate = useNavigate();
+  const [commentCount, setCommentCount] = useState(0);
 
+  // Format date
   const formatDate = (dateString: string) => {
     const d = new Date(dateString);
-
     return isNaN(d.getTime())
       ? "Invalid Date"
       : d.toLocaleDateString("en-US", {
@@ -21,6 +24,44 @@ export function NoteCard({ note }: NoteCardProps) {
         });
   };
 
+  /* ---------------------------------------------------------
+     LOAD COMMENT COUNT + REALTIME UPDATE
+  ------------------------------------------------------------ */
+  useEffect(() => {
+    const loadCount = async () => {
+      const { count } = await supabase
+        .from("note_comments")
+        .select("*", { head: true, count: "exact" })
+        .eq("note_id", note.id)
+        .eq("is_deleted", false);
+
+      setCommentCount(count || 0);
+    };
+
+    loadCount();
+
+    const channel = supabase
+      .channel(`note-comments-${note.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "note_comments",
+          filter: `note_id=eq.${note.id}`,
+        },
+        () => loadCount()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [note.id]);
+
+  /* ---------------------------------------------------------
+     CARD UI
+  ------------------------------------------------------------ */
   return (
     <div
       onClick={() => navigate(`/note/${note.id}`)}
@@ -38,12 +79,11 @@ export function NoteCard({ note }: NoteCardProps) {
       {/* HEADER GRADIENT */}
       <div
         className="
-        relative h-40 p-4 
-        bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500
-        overflow-hidden
-      "
+          relative h-40 p-4 
+          bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500
+          overflow-hidden
+        "
       >
-        {/* GLOWING BACKDROP ORBS */}
         <div
           className="
             absolute top-0 right-0 w-28 h-28 
@@ -119,6 +159,14 @@ export function NoteCard({ note }: NoteCardProps) {
           )}
         </div>
 
+        {/* ⭐ UPLOADER NAME */}
+        <p className="text-xs font-semibold text-gray-700 mt-1">
+          Uploaded by{" "}
+          <span className="text-indigo-600">
+            {note.uploader_name || "Unknown"}
+          </span>
+        </p>
+
         {/* STATS */}
         <div
           className="
@@ -139,12 +187,27 @@ export function NoteCard({ note }: NoteCardProps) {
             <span className="font-medium">{note.downloads}</span>
           </div>
 
-          {/* RATING */}
+          {/* ⭐ RATING */}
           <div className="flex items-center gap-1">
             <Star className="w-4 h-4 text-yellow-400 fill-yellow-400" />
             <span className="font-semibold">
               {note.average_rating?.toFixed(1) || "N/A"}
             </span>
+          </div>
+
+          {/* COMMENTS */}
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              navigate(`/note/${note.id}#comments`);
+            }}
+            className="
+              flex items-center gap-1.5 font-medium
+              hover:text-indigo-600 transition
+            "
+          >
+            <MessageCircle className="w-4 h-4 text-indigo-500" />
+            <span>{commentCount}</span>
           </div>
 
           {/* DATE */}

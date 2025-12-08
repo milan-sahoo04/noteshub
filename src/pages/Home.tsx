@@ -4,11 +4,12 @@ import { useLocation } from "react-router-dom";
 import { Header } from "../components/Header";
 import { NoteCard } from "../components/NoteCard";
 import { SearchBar } from "../components/SearchBar";
-
 import { useNotes } from "../hooks/useNotes";
 import type { Note } from "../types";
 
-// Skeleton Loader (Enhanced)
+/* ---------------------------------------------------------
+   Skeleton Loader
+------------------------------------------------------------ */
 function NoteCardSkeleton() {
   return (
     <div className="bg-white/70 backdrop-blur-xl rounded-2xl shadow-md border border-gray-200 p-5 animate-pulse h-64">
@@ -27,6 +28,9 @@ function NoteCardSkeleton() {
   );
 }
 
+/* ---------------------------------------------------------
+   Home Page
+------------------------------------------------------------ */
 export function Home() {
   const [search, setSearch] = useState("");
   const [subject, setSubject] = useState("");
@@ -64,7 +68,9 @@ export function Home() {
       <Header />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
-        {/* HERO SECTION */}
+        {/* ---------------------------------------------------------
+           HERO SECTION
+        ------------------------------------------------------------ */}
         <section className="pt-20 pb-12 text-center animate-fadeInSlow">
           <h1 className="text-4xl md:text-5xl font-extrabold text-gray-900 tracking-tight leading-snug">
             Discover, Learn & Share
@@ -80,7 +86,9 @@ export function Home() {
           </p>
         </section>
 
-        {/* Search Bar */}
+        {/* ---------------------------------------------------------
+           Search Bar
+        ------------------------------------------------------------ */}
         <div className="mb-14">
           <SearchBar
             onSearch={setSearch}
@@ -90,14 +98,18 @@ export function Home() {
           />
         </div>
 
-        {/* Error */}
+        {/* ---------------------------------------------------------
+           Error Message
+        ------------------------------------------------------------ */}
         {error && (
           <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium shadow-md animate-fadeIn">
             Failed to load notes: {error}
           </div>
         )}
 
-        {/* Notes Grid */}
+        {/* ---------------------------------------------------------
+           Notes Grid
+        ------------------------------------------------------------ */}
         <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 animate-fadeIn">
           {loading
             ? Array.from({ length: skeletonCount }).map((_, i) => (
@@ -108,7 +120,9 @@ export function Home() {
               : null}
         </div>
 
-        {/* Empty State */}
+        {/* ---------------------------------------------------------
+           Empty State
+        ------------------------------------------------------------ */}
         {!loading && notes.length === 0 && (
           <div className="mt-24 text-center animate-fadeInSlow">
             <div className="mx-auto w-24 h-24 flex items-center justify-center bg-indigo-100 rounded-full shadow-inner">
@@ -152,7 +166,9 @@ export function Home() {
         )}
       </main>
 
-      {/* Animations */}
+      {/* ---------------------------------------------------------
+         Animations
+      ------------------------------------------------------------ */}
       <style>{`
         @keyframes fadeIn {
           from { opacity: 0; transform: translateY(10px); }
